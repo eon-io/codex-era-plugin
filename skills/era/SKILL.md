@@ -1,6 +1,6 @@
 ---
 name: era
-description: How to get onto Era and work in it from Codex - check the era MCP server is connected (and tell the user exactly what to do when it is not), provision a synthetic company (`create_design_partner`), reach its systems over REST or as custom MCP servers, and investigate across them. Use when a task needs a realistic company's Salesforce, Zendesk, Slack, Jira, Gong or Drive data, or when a call to the era MCP server fails with 401.
+description: How to get onto Era and work in it from Codex - check the era MCP server is connected (and tell the user exactly what to do when it is not), provision a synthetic company (`create_era_company`), reach its systems over REST or as custom MCP servers, and investigate across them. Use when a task needs a realistic company's Salesforce, Zendesk, Slack, Jira, Gong or Drive data, or when a call to the era MCP server fails with 401.
 ---
 
 # Era: a synthetic company's internal systems, opened to your agent
@@ -15,9 +15,9 @@ read-only, so the company does not change under the agent working in it.
 
 ## Get in
 
-The `era` MCP server is the console itself at https://console.era.eon.io/mcp. It is OAuth-protected and the sign-in is per person, so installing the plugin is not enough. To connect it, run `codex mcp login era` and sign in in the browser.
+The `era` MCP server is Era on the Eon MCP at https://mcp.eon.io/era. It is OAuth-protected and the sign-in is per person, so installing the plugin is not enough. To connect it, run `codex mcp login era`, then sign in in the browser with your Eon account.
 
-Start by calling `whoami`. If it answers, you are in. If it fails with `401 Unauthorized`, the connection was never made or has expired: reconnect the same way and retry `whoami` once. If you don't have an Era account yet, request one at https://console.era.eon.io/access.html; Era emails a first sign-in once an operator approves it.
+Start by calling `list_era_companies`. If it answers, you are in. If it fails with `401 Unauthorized`, the connection was never made or has expired: reconnect the same way and retry `list_era_companies` once. If you don't have an Era account yet, request one at https://console.era.eon.io/access.html; Era emails a first sign-in once an operator approves it.
 
 Two doors need no console sign-in, both for a company that already exists:
 
@@ -28,7 +28,7 @@ Two doors need no console sign-in, both for a company that already exists:
   the CLI's account verbs read `ERA_TOKEN` (a console credential) and reject
   it, so never export it under that name.
 - Client credentials for a pipeline: `era client <tenant> --reveal --json` on
-  the user's machine (or `register_agent_client` once connected) gives a
+  the user's machine gives a
   `client_id`/`client_secret`; `POST <token_endpoint>` with
   `grant_type=client_credentials` mints a tenant token with no browser.
 
@@ -38,30 +38,33 @@ laptop.
 
 Once in, the console tools:
 
-- `whoami` - the account and the companies it already holds.
-- `design_partner_options` / `list_connectors` - the industries, sizes and
-  systems a company can be built from.
-- `create_design_partner` - provisions one and returns the tenant-bound token
-  together with every system's MCP `url`, the `name` to register it under
-  (`<tenant>-<system>`) and the `headers` that product reads (Slack's `xoxb-`,
-  PagerDuty's `Token token=`, ...). It runs for seconds to minutes.
-- `rotate_token(tenant, connectors=["slack"])` - a credential scoped to part of
-  the fleet; `remove_design_partner` deprovisions one; `usage` reports what a
-  tenant has spent.
-- `add_design_partner_systems` adds systems to an existing company; `design_partner_build` reports a build's progress.
+- `list_era_companies` - the companies the account already holds.
+- `get_era_catalog` - the industries, sizes and systems a company can be built
+  from; `estimate_era_company(size, model, connectors)` prices a build first.
+- `create_era_company(industry, size, model, connectors, ...)` - provisions one
+  and returns the company at once while it builds, for seconds to minutes;
+  `get_era_company(id)` reports the build's progress. When it is ready,
+  `create_era_company_token(id, connectors=["slack"])` mints the tenant-bound
+  token (empty `connectors` opens every system) together with every system's
+  MCP `url` and the `headers` that product reads (Slack's `xoxb-`,
+  PagerDuty's `Token token=`, ...); register each under `<id>-<system>`.
+- `delete_era_company(id)` deprovisions one; `get_era_company_usage(id)` reports
+  what a company has spent and `get_era_account_usage` the whole account.
+- `add_era_company_connectors(id, connectors)` adds systems to an existing
+  company.
 
 ## Reach the systems
 
 ### Through the console, no setup
 
-`list_collections(tenant, connector)` lists a system's read-only tools with
-their arguments. `read_collection(tenant, connector, collection,
-arguments={...})` calls one and returns structured `data`, joined `text` and a
+`list_era_company_collections(id, name)` lists a system's read-only tools with
+their arguments (`name` is the system). `read_era_company_collection(id, name,
+collection, arguments={...})` calls one and returns structured `data`, joined `text` and a
 `refused` flag. Everything goes through the already-connected `era` server:
 there is no custom MCP server or token handling, and a tool that writes is never
 listed. The console throttles these reads per account.
 
-With the token and URLs `create_design_partner` returns, two more doors open:
+With the token and URLs `create_era_company_token` returns, two more doors open:
 
 - **HTTP.** Each system answers plain REST at its base URL with the same token
   in the vendor's own auth shape. This is the door to use from a session: curl
