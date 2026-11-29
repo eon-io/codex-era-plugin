@@ -15,54 +15,41 @@ read-only, so the company does not change under the agent working in it.
 
 ## Get in
 
-The `era` MCP server is Era on the Eon MCP at https://mcp.eon.io/era. It is OAuth-protected and the sign-in is per person, so installing the plugin is not enough. To connect it, run `codex mcp login era`, then sign in in the browser with your Eon account.
+Era's management tools live in the Eon MCP at https://mcp.eon.io/era, as
+`{"type":"http","url":"https://mcp.eon.io/era"}`. Sign-in is Eon OAuth in the MCP client, so installing the plugin is not
+enough, and a session cannot do the sign-in itself. To connect it, run `codex mcp login era` and sign in with Eon in the browser.
 
-Start by calling `list_era_companies`. If it answers, you are in. If it fails with `401 Unauthorized`, the connection was never made or has expired: reconnect the same way and retry `list_era_companies` once. If you don't have an Era account yet, request one at https://console.era.eon.io/access.html; Era emails a first sign-in once an operator approves it.
+Start by calling `list_era_companies`. If it answers, you are in. If it fails with
+`401 Unauthorized`, the connection was never made or has expired: reconnect the same
+way and retry once.
 
-Two doors need no console sign-in, both for a company that already exists:
+Provisioning is a flow: `create_era_company`, poll `get_era_company` until the build is
+complete, then `create_era_company_token`. The token is a *tenant* token and opens the
+systems directly: if the user hands you one together with the `*_BASE_URL` / `*_MCP_URL`
+lines that `era env` wrote, skip the management server and go to "Reach the systems".
 
-- The user hands you an environment's token as a secret (`ERA_TENANT_TOKEN`
-  and the `*_BASE_URL` / `*_MCP_URL` lines that `era new --write-env` wrote
-  on their machine). That token opens the systems directly - go to
-  "Reach the systems"; the console is not needed. It is a *tenant* token:
-  the CLI's account verbs read `ERA_TOKEN` (a console credential) and reject
-  it, so never export it under that name.
-- Client credentials for a pipeline: `era client <tenant> --reveal --json` on
-  the user's machine gives a
-  `client_id`/`client_secret`; `POST <token_endpoint>` with
-  `grant_type=client_credentials` mints a tenant token with no browser.
+The Era tools on this server:
 
-Neither provisions a new company: that always needs the console credential,
-i.e. the connected MCP server, or `era new` run by the user on their own
-laptop.
-
-Once in, the console tools:
-
-- `list_era_companies` - the companies the account already holds.
-- `get_era_catalog` - the industries, sizes and systems a company can be built
-  from; `estimate_era_company(size, model, connectors)` prices a build first.
-- `create_era_company(industry, size, model, connectors, ...)` - provisions one
-  and returns the company at once while it builds, for seconds to minutes;
-  `get_era_company(id)` reports the build's progress. When it is ready,
-  `create_era_company_token(id, connectors=["slack"])` mints the tenant-bound
-  token (empty `connectors` opens every system) together with every system's
-  MCP `url` and the `headers` that product reads (Slack's `xoxb-`,
-  PagerDuty's `Token token=`, ...); register each under `<id>-<system>`.
-- `delete_era_company(id)` deprovisions one; `get_era_company_usage(id)` reports
-  what a company has spent and `get_era_account_usage` the whole account.
-- `add_era_company_connectors(id, connectors)` adds systems to an existing
-  company.
+- `list_era_companies` / `get_era_company` - the companies the account holds and one in full.
+- `get_era_catalog` / `estimate_era_company` - the industries, sizes and systems a company can be built from, and what a size costs.
+- `create_era_company` - starts a build. It is asynchronous: it answers 202 with the company id,
+  so poll `get_era_company` until its build is complete.
+- `create_era_company_token` - once the build is complete, mints the tenant token. The token carries
+  every system's MCP `url`, the `name` to register it under (`<tenant>-<system>`) and the `headers` that
+  product reads. Pass `connectors` (a list of system names) to mint a token for only those systems;
+  without it the token opens every system. `add_era_company_connectors` adds systems;
+  `delete_era_company` removes the company.
+- `get_era_company_usage`, `get_era_account_usage` - what a company and the whole account have consumed.
+- `list_era_company_collections` / `read_era_company_collection` - read a system's data through this server.
 
 ## Reach the systems
 
-### Through the console, no setup
+### Through the Eon MCP, no setup
 
-`list_era_company_collections(id, name)` lists a system's read-only tools with
-their arguments (`name` is the system). `read_era_company_collection(id, name,
-collection, arguments={...})` calls one and returns structured `data`, joined `text` and a
-`refused` flag. Everything goes through the already-connected `era` server:
-there is no custom MCP server or token handling, and a tool that writes is never
-listed. The console throttles these reads per account.
+`list_era_company_collections` lists a system's read-only tools with their
+arguments and `read_era_company_collection` calls one. Everything goes through the
+already-connected `era` server: there is no custom MCP server or token handling,
+and a tool that writes is never listed.
 
 With the token and URLs `create_era_company_token` returns, two more doors open:
 
@@ -79,7 +66,7 @@ With the token and URLs `create_era_company_token` returns, two more doors open:
 ## Work in it
 
 - Don't survey the estate before working it. The tools are named for the vendor's
-  own operations (`run_soql_query`, `slack_search_messages`, `search_tickets`,
+  own operations (`run_soql_query`, `slack_search_public`, `search_tickets`,
   `search_files`), so pick from the ones your client already lists and read the
   rest when a call needs them - listing every tool on every server first is
   minutes of silence that answers nothing. Call `tools/list` for a server when
